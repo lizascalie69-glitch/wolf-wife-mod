@@ -14,12 +14,26 @@ import net.minecraft.util.Identifier;
 public class WolfWifeClient implements ClientModInitializer {
     static final EntityModelLayer LAYER = new EntityModelLayer(new Identifier("wolfwife", "wife"), "main");
 
+    static class WifeModel extends BipedEntityModel<WifeEntity> {
+        private final ModelPart tail, tip;
+        WifeModel(ModelPart root) {
+            super(root);
+            tail = root.getChild("body").getChild("tail");
+            tip = root.getChild("body").getChild("tailtip");
+            ModelPart face = root.getChild("head").getChild("face");
+            face.xScale = face.yScale = face.zScale = 0.5f;
+        }
+        @Override public void setAngles(WifeEntity e, float limb, float dist, float age, float yaw, float pitch) {
+            super.setAngles(e, limb, dist, age, yaw, pitch);
+            tail.yaw = tip.yaw = (float) Math.sin(age * 0.15f) * 0.3f;
+        }
+    }
+
     static TexturedModelData model() {
         ModelData data = BipedEntityModel.getModelData(Dilation.NONE, 0f);
         ModelPartData head = data.getRoot().getChild("head");
         ModelPartData body = data.getRoot().getChild("body");
         head.addChild("muzzle", ModelPartBuilder.create().uv(64, 0).cuboid(-1.5f, -3f, -11f, 3, 2, 7), ModelTransform.NONE);
-        head.addChild("hair", ModelPartBuilder.create().uv(76, 20).cuboid(-4f, -8f, 4f, 8, 8, 1), ModelTransform.NONE);
         body.addChild("braid", ModelPartBuilder.create().uv(64, 20).cuboid(1.5f, 0f, -5f, 2, 11, 2), ModelTransform.NONE);
         body.addChild("chest", ModelPartBuilder.create().uv(64, 34).cuboid(-3.5f, 2f, -4f, 7, 3, 2), ModelTransform.NONE);
         body.addChild("hips", ModelPartBuilder.create().uv(64, 42).cuboid(-5f, 9f, -3f, 10, 4, 6), ModelTransform.NONE);
@@ -40,7 +54,16 @@ public class WolfWifeClient implements ClientModInitializer {
         data.getRoot().getChild("left_arm").addChild("cuff", ModelPartBuilder.create().uv(54, 72).cuboid(-1.5f, 5f, -2.5f, 5, 2, 5), ModelTransform.of(0f, 0f, 0f, 0f, 0f, 0f));
         data.getRoot().getChild("right_arm").addChild("cuff", ModelPartBuilder.create().uv(54, 72).cuboid(-3.5f, 5f, -2.5f, 5, 2, 5), ModelTransform.of(0f, 0f, 0f, 0f, 0f, 0f));
         body.addChild("tailtip", ModelPartBuilder.create().uv(76, 72).cuboid(-2f, 9f, 6f, 4, 9, 4), ModelTransform.of(0f, 9f, 3f, 0.25f, 0f, 0f));
-        return TexturedModelData.of(data, 128, 128);
+        head.addChild("face", ModelPartBuilder.create().uv(0, 128).cuboid(-8f, -16f, -8.15f, 16, 16, 0), ModelTransform.NONE);
+        head.addChild("cap", ModelPartBuilder.create().uv(32, 128).cuboid(-4.5f, -9f, -4.5f, 9, 2, 9), ModelTransform.NONE);
+        head.addChild("backhair", ModelPartBuilder.create().uv(72, 128).cuboid(-5f, -8f, 3.5f, 10, 18, 2), ModelTransform.NONE);
+        head.addChild("llock", ModelPartBuilder.create().uv(100, 128).cuboid(4.1f, -7f, -3.5f, 1, 12, 3), ModelTransform.NONE);
+        head.addChild("rlock", ModelPartBuilder.create().uv(100, 128).cuboid(-5.1f, -7f, -3.5f, 1, 12, 3), ModelTransform.NONE);
+        head.addChild("bangs", ModelPartBuilder.create().uv(0, 150).cuboid(-4.5f, -7f, -4.6f, 9, 2, 1), ModelTransform.NONE);
+        data.getRoot().getChild("left_leg").addChild("thigh", ModelPartBuilder.create().uv(32, 150).cuboid(-2.5f, 0f, -2.5f, 5, 6, 5), ModelTransform.NONE);
+        data.getRoot().getChild("right_leg").addChild("thigh", ModelPartBuilder.create().uv(32, 150).cuboid(-2.5f, 0f, -2.5f, 5, 6, 5), ModelTransform.NONE);
+        body.addChild("seat", ModelPartBuilder.create().uv(56, 150).cuboid(-4.5f, 9f, 1f, 9, 4, 3), ModelTransform.NONE);
+        return TexturedModelData.of(data, 128, 192);
     }
 
     static FeatureRenderer<WifeEntity, BipedEntityModel<WifeEntity>> tint(
@@ -62,7 +85,7 @@ public class WolfWifeClient implements ClientModInitializer {
         EntityModelLayerRegistry.registerModelLayer(LAYER, WolfWifeClient::model);
         EntityRendererRegistry.register(WolfWife.WIFE, ctx ->
             new MobEntityRenderer<WifeEntity, BipedEntityModel<WifeEntity>>(ctx,
-                    new BipedEntityModel<>(ctx.getPart(LAYER)), 0.6f) {
+                    new WifeModel(ctx.getPart(LAYER)), 0.6f) {
                 {
                     addFeature(new HeldItemFeatureRenderer<>(this, ctx.getHeldItemRenderer()));
                     addFeature(tint(this, "dress", 0x849E74, true));
@@ -71,7 +94,7 @@ public class WolfWifeClient implements ClientModInitializer {
                 @Override public Identifier getTexture(WifeEntity e) {
                     return new Identifier("wolfwife", "textures/entity/wife.png");
                 }
-                @Override protected void scale(WifeEntity e, MatrixStack m, float delta) { m.scale(1.25f, 1.25f, 1.25f); }
+                @Override protected void scale(WifeEntity e, MatrixStack m, float delta) { m.scale(1.35f, 1.35f, 1.35f); }
             });
     }
 }

@@ -16,11 +16,16 @@ import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.*;
+import net.minecraft.util.math.*;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.world.*;
 
 public class WifeEntity extends TameableEntity {
     private int careCooldown, snackCooldown, talkCooldown;
     private static final String[] SWEET = {
+        "Staring again, dear? I don't mind.",
+        "Come closer. You look like you need a long hug.",
+        "*winks and swishes her tail*",
         "Welcome home, dear. You must be tired.",
         "Oh my... you're staying close today.",
         "Please sit. I'll take care of the rest.",
@@ -137,6 +142,9 @@ public class WifeEntity extends TameableEntity {
     @Override
     public void tick() {
         super.tick();
+        if (getWorld().isClient) {
+            if (getPose() == EntityPose.SLEEPING) bodyYaw = headYaw = getYaw();
+        } else if (isAlive()) cuddleSleep();
         if (getWorld().isClient || !isAlive()) return;
         if (age % 100 == 0) heal(2);
         if (age % 20 != 0 || !(getOwner() instanceof PlayerEntity p) || squaredDistanceTo(p) > 64) return;
@@ -155,6 +163,39 @@ public class WifeEntity extends TameableEntity {
             if (talkCooldown > -100) say(p, SWEET[random.nextInt(SWEET.length)]);
             talkCooldown = 2400;
         }
+    }
+
+    private void cuddleSleep() {
+        boolean lying = getPose() == EntityPose.SLEEPING;
+        if (!(getOwner() instanceof PlayerEntity p) || !p.isSleeping()) {
+            if (lying) setPose(EntityPose.STANDING);
+            return;
+        }
+        Direction d = p.getSleepingDirection();
+        if (lying || d == null || squaredDistanceTo(p) > 256) return;
+        for (Direction side : new Direction[] {d.rotateYClockwise(), d.rotateYCounterclockwise()}) {
+            double x = p.getX() + side.getOffsetX() - d.getOffsetX() * 1.8;
+            double z = p.getZ() + side.getOffsetZ() - d.getOffsetZ() * 1.8;
+            if (!getWorld().isSpaceEmpty(new Box(x - 0.3, p.getY() + 0.6, z - 0.3, x + 0.3, p.getY() + 1, z + 0.3))) continue;
+            float yaw = switch (d) { case SOUTH -> 90f; case NORTH -> 270f; case EAST -> 180f; default -> 0f; };
+            getNavigation().stop();
+            setTarget(null);
+            refreshPositionAndAngles(x, p.getY() + 0.1, z, yaw, 0);
+            bodyYaw = headYaw = yaw;
+            setVelocity(Vec3d.ZERO);
+            setPose(EntityPose.SLEEPING);
+            hearts(5);
+            return;
+        }
+    }
+
+    @Override protected boolean isImmobile() {
+        return super.isImmobile() || getPose() == EntityPose.SLEEPING;
+    }
+
+    @Override public boolean damage(DamageSource source, float amount) {
+        if (getPose() == EntityPose.SLEEPING) setPose(EntityPose.STANDING);
+        return super.damage(source, amount);
     }
 
     private void say(PlayerEntity p, String line) { p.sendMessage(Text.literal("\u2665 " + line), true); }

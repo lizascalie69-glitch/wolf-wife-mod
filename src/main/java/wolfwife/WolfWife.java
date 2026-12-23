@@ -14,7 +14,7 @@ public class WolfWife implements ModInitializer {
     public static final EntityType<WifeEntity> WIFE = Registry.register(Registries.ENTITY_TYPE,
         new Identifier("wolfwife", "wife"),
         FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, WifeEntity::new)
-            .dimensions(EntityDimensions.fixed(0.75f, 2.45f)).build());
+            .dimensions(EntityDimensions.fixed(0.75f, 2.65f)).build());
 
     @Override
     public void onInitialize() {
@@ -26,6 +26,8 @@ public class WolfWife implements ModInitializer {
         EntitySleepEvents.STOP_SLEEPING.register((entity, pos) -> {
             boolean near = !entity.getWorld().getEntitiesByClass(WifeEntity.class,
                 entity.getBoundingBox().expand(10), w -> w.isOwner(entity)).isEmpty();
+            if (near && entity instanceof net.minecraft.entity.player.PlayerEntity p)
+                p.sendMessage(net.minecraft.text.Text.literal("\u2665 She kisses your forehead. Good morning, dear."), true);
             if (near) entity.addStatusEffect(new StatusEffectInstance(StatusEffects.ABSORPTION, 2400, 1));
         });
     }
