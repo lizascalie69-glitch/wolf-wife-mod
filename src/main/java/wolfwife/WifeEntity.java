@@ -1,6 +1,10 @@
 package wolfwife;
 
 import net.minecraft.entity.*;
+import net.minecraft.entity.data.*;
+import net.minecraft.item.*;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.entity.ai.goal.*;
 import net.minecraft.entity.attribute.*;
 import net.minecraft.entity.effect.*;
@@ -22,6 +26,55 @@ public class WifeEntity extends TameableEntity {
         "Please sit. I'll take care of the rest.",
         "I saved you the warm bread.",
         "Do be careful, won't you? For me."};
+
+    private static final TrackedData<Integer> DRESS = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> FUR = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+
+    @Override protected void initDataTracker() {
+        super.initDataTracker();
+        dataTracker.startTracking(DRESS, -1);
+        dataTracker.startTracking(FUR, -1);
+    }
+    @Override public void writeCustomDataToNbt(NbtCompound nbt) {
+        super.writeCustomDataToNbt(nbt);
+        nbt.putInt("Dress", dataTracker.get(DRESS));
+        nbt.putInt("Fur", dataTracker.get(FUR));
+    }
+    @Override public void readCustomDataFromNbt(NbtCompound nbt) {
+        super.readCustomDataFromNbt(nbt);
+        if (nbt.contains("Dress")) dataTracker.set(DRESS, nbt.getInt("Dress"));
+        if (nbt.contains("Fur")) dataTracker.set(FUR, nbt.getInt("Fur"));
+    }
+    public int dressColor() { return dataTracker.get(DRESS); }
+    public int furColor() { return dataTracker.get(FUR); }
+
+    private boolean receive(PlayerEntity player, ItemStack stack) {
+        EquipmentSlot slot = null;
+        if (stack.getItem() instanceof DyeItem dye) {
+            dataTracker.set(player.isSneaking() ? FUR : DRESS, dye.getColor().getId());
+            say(player, "Oh, what a lovely color.");
+        } else if (stack.getItem() instanceof ToolItem) slot = EquipmentSlot.MAINHAND;
+        else if (stack.getItem() instanceof ArmorItem armor) slot = armor.getSlotType();
+        else if (stack.isOf(Items.SHEARS)) {
+            for (EquipmentSlot s : EquipmentSlot.values()) {
+                if (!getEquippedStack(s).isEmpty()) dropStack(getEquippedStack(s).copy());
+                equipStack(s, ItemStack.EMPTY);
+            }
+            say(player, "Here, you can have these back.");
+            return true;
+        } else if (stack.isIn(ItemTags.FLOWERS)) say(player, "For me? How sweet of you.");
+        else if (stack.isFood()) { heal(10); say(player, "Thank you, that was delicious."); }
+        else return false;
+        if (slot != null) {
+            if (!getEquippedStack(slot).isEmpty()) dropStack(getEquippedStack(slot).copy());
+            equipStack(slot, stack.copyWithCount(1));
+            setEquipmentDropChance(slot, 2.0f);
+            say(player, "I'll put it to good use.");
+        }
+        hearts(5);
+        if (!player.getAbilities().creativeMode && !stack.isOf(Items.SHEARS)) stack.decrement(1);
+        return true;
+    }
 
     public WifeEntity(EntityType<? extends TameableEntity> type, World world) { super(type, world); }
 
@@ -64,6 +117,7 @@ public class WifeEntity extends TameableEntity {
             hearts(12);
             say(player, "For me? Then I'm yours. I'll take good care of you.");
         } else if (isOwner(player)) {
+            if (receive(player, player.getStackInHand(hand))) return ActionResult.SUCCESS;
             if (player.isSneaking()) {
                 boolean stay = !isSitting();
                 setSitting(stay);
