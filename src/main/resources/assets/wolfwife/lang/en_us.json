@@ -1,1 +1,3 @@
-{"entity.wolfwife.wife":"Wolf Wife","item.wolfwife.wife_spawn_egg":"Wolf Wife Spawn Egg"}
+{"entity.wolfwife.wife":"Wolf Wife","item.wolfwife.wife_spawn_egg":"Wolf Wife Spawn Egg",
+"category.wolfwife":"Wolf Wife","key.wolfwife.super":"Use super","key.wolfwife.swap":"Switch super",
+"key.wolfwife.grenade":"Grenade","key.wolfwife.dodge":"Dodge"}

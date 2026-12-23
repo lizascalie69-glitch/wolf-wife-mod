@@ -41,12 +41,18 @@ public class WifeEntity extends TameableEntity {
         dataTracker.startTracking(FUR, -1);
         dataTracker.startTracking(EYES, -1);
         dataTracker.startTracking(OUTFIT, 0);
-        dataTracker.startTracking(BUILD, 1);
+        dataTracker.startTracking(BUILD, 5);
+        dataTracker.startTracking(SPECIES, 0);
+        dataTracker.startTracking(HAIRSTYLE, 0);
+        dataTracker.startTracking(HAIRDYE, -1);
         dataTracker.startTracking(ACTION, 0);
     }
     @Override public void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
         nbt.putInt("Eyes", eyeColor());
+        nbt.putInt("Species", species());
+        nbt.putInt("Hairstyle", hair());
+        nbt.putInt("HairDye", hairColor());
         nbt.putInt("Outfit", outfit());
         nbt.putInt("Build", build());
         nbt.put("Bag", bag.toNbtList());
@@ -55,6 +61,9 @@ public class WifeEntity extends TameableEntity {
     }
     @Override public void readCustomDataFromNbt(NbtCompound nbt) {
         super.readCustomDataFromNbt(nbt);
+        if (nbt.contains("Species")) dataTracker.set(SPECIES, nbt.getInt("Species"));
+        if (nbt.contains("Hairstyle")) dataTracker.set(HAIRSTYLE, nbt.getInt("Hairstyle"));
+        if (nbt.contains("HairDye")) dataTracker.set(HAIRDYE, nbt.getInt("HairDye"));
         if (nbt.contains("Eyes")) dataTracker.set(EYES, nbt.getInt("Eyes"));
         if (nbt.contains("Outfit")) dataTracker.set(OUTFIT, nbt.getInt("Outfit"));
         if (nbt.contains("Build")) dataTracker.set(BUILD, nbt.getInt("Build"));
@@ -66,6 +75,14 @@ public class WifeEntity extends TameableEntity {
     private static final TrackedData<Integer> OUTFIT = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Integer> BUILD = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Integer> ACTION = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> SPECIES = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> HAIRSTYLE = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> HAIRDYE = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private net.minecraft.entity.LivingEntity held;
+    private int holdTicks, grabWait;
+    public int species() { return Math.floorMod(dataTracker.get(SPECIES), 4); }
+    public int hair() { return Math.floorMod(dataTracker.get(HAIRSTYLE), 5); }
+    public int hairColor() { return dataTracker.get(HAIRDYE); }
     public final net.minecraft.inventory.SimpleInventory bag = new net.minecraft.inventory.SimpleInventory(9);
     private int actionTicks;
     public int eyeColor() { return dataTracker.get(EYES); }
@@ -89,6 +106,10 @@ public class WifeEntity extends TameableEntity {
     }
 
     public void command(PlayerEntity p, int id) {
+        if (id >= 100 && id <= 110) {
+            dataTracker.set(BUILD, id - 100);
+            return;
+        }
         switch (id) {
             case 0, 8 -> {
                 boolean stay = id == 8 || !isSitting();
@@ -98,11 +119,29 @@ public class WifeEntity extends TameableEntity {
                 if (id == 8) { hearts(8); p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 200)); }
                 say(p, id == 8 ? "Come rest against me, dear." : stay ? "I'll wait right here." : "Coming, love.");
             }
-            case 1 -> cycle(OUTFIT, 0, 3);
+            case 1 -> {
+                cycle(OUTFIT, 0, 6);
+                say(p, new String[] {"Sundress", "Evening gown", "Witch", "Maid", "Office", "Leotard", "Swimsuit"}[Math.floorMod(outfit(), 7)]);
+            }
             case 2 -> cycle(FUR, -1, 15);
             case 3 -> cycle(DRESS, -1, 15);
             case 4 -> cycle(EYES, -1, 15);
-            case 5 -> cycle(BUILD, 0, 2);
+            case 9 -> {
+                cycle(SPECIES, 0, 3);
+                say(p, new String[] {"Wolf", "Goat", "Dragon", "Horse"}[species()]);
+            }
+            case 10 -> {
+                cycle(HAIRSTYLE, 0, 4);
+                say(p, new String[] {"Long and straight", "Side braid", "Loose waves", "High ponytail", "Swept bangs"}[hair()]);
+            }
+            case 11 -> cycle(HAIRDYE, -1, 15);
+            case 12 -> {
+                ((net.minecraft.server.network.ServerPlayerEntity) p).closeHandledScreen();
+                setSitting(false);
+                setInSittingPose(false);
+                p.startRiding(this, true);
+                say(p, "Up you go. Sneak when you want down.");
+            }
             case 6, 7 -> {
                 dataTracker.set(ACTION, id == 6 ? 1 : 2);
                 actionTicks = 50;
@@ -205,9 +244,59 @@ public class WifeEntity extends TameableEntity {
         return ActionResult.SUCCESS;
     }
 
+    @Override public void tickMovement() {
+        tickHandSwing();
+        super.tickMovement();
+    }
+
+    @Override public boolean tryAttack(net.minecraft.entity.Entity target) {
+        swingHand(Hand.MAIN_HAND);
+        if (held != null) return false;
+        if (grabWait <= 0 && !hasPassengers() && target instanceof net.minecraft.entity.LivingEntity living
+                && !(living instanceof PlayerEntity) && living.getMaxHealth() <= 60 && living.getWidth() < 1.6f) {
+            held = living;
+            holdTicks = 24;
+            grabWait = 160;
+            dataTracker.set(ACTION, 3);
+            actionTicks = 0;
+            return true;
+        }
+        return super.tryAttack(target);
+    }
+
+    private void tickGrab() {
+        if (grabWait > 0) grabWait--;
+        if (held == null) return;
+        if (!held.isAlive() || !isAlive() || squaredDistanceTo(held) > 64) {
+            held = null;
+            dataTracker.set(ACTION, 0);
+            return;
+        }
+        held.requestTeleport(getX(), getY() + 2.9, getZ());
+        held.setVelocity(Vec3d.ZERO);
+        held.fallDistance = 0;
+        if (--holdTicks <= 0) {
+            Vec3d aim = Vec3d.fromPolar(0, bodyYaw);
+            held.damage(getDamageSources().mobAttack(this), 14);
+            held.setVelocity(aim.x * 1.8, 0.9, aim.z * 1.8);
+            held.velocityModified = true;
+            ((ServerWorld) getWorld()).spawnParticles(ParticleTypes.CLOUD, getX(), getY() + 2.5, getZ(), 20, 0.5, 0.3, 0.5, 0.1);
+            held = null;
+            dataTracker.set(ACTION, 4);
+            actionTicks = 10;
+        }
+    }
+
+    @Override public void updatePassengerPosition(net.minecraft.entity.Entity passenger, net.minecraft.entity.Entity.PositionUpdater updater) {
+        if (!hasPassenger(passenger)) return;
+        Vec3d front = Vec3d.fromPolar(0, bodyYaw).multiply(0.7);
+        updater.accept(passenger, getX() + front.x, getY() + 0.9, getZ() + front.z);
+    }
+
     @Override
     public void tick() {
         super.tick();
+        if (!getWorld().isClient) tickGrab();
         if (!getWorld().isClient && actionTicks > 0 && --actionTicks == 0) dataTracker.set(ACTION, 0);
         if (getWorld().isClient) {
             if (getPose() == EntityPose.SLEEPING) bodyYaw = headYaw = getYaw();

@@ -14,7 +14,7 @@ public class WolfWife implements ModInitializer {
     public static final EntityType<WifeEntity> WIFE = Registry.register(Registries.ENTITY_TYPE,
         new Identifier("wolfwife", "wife"),
         FabricEntityTypeBuilder.create(SpawnGroup.CREATURE, WifeEntity::new)
-            .dimensions(EntityDimensions.fixed(0.75f, 2.65f)).build());
+            .dimensions(EntityDimensions.fixed(0.75f, 2.45f)).build());
 
     public static final net.minecraft.screen.ScreenHandlerType<WifeMenu> MENU = Registry.register(Registries.SCREEN_HANDLER,
         new Identifier("wolfwife", "menu"), new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType<>(
@@ -22,6 +22,7 @@ public class WolfWife implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        Abilities.init();
         FabricDefaultAttributeRegistry.register(WIFE, WifeEntity.attributes());
         Item egg = Registry.register(Registries.ITEM, new Identifier("wolfwife", "wife_spawn_egg"),
             new SpawnEggItem(WIFE, 0x8a8f99, 0xf2e9dc, new Item.Settings()));
