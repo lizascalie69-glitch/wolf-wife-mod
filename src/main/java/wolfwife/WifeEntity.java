@@ -39,17 +39,88 @@ public class WifeEntity extends TameableEntity {
         super.initDataTracker();
         dataTracker.startTracking(DRESS, -1);
         dataTracker.startTracking(FUR, -1);
+        dataTracker.startTracking(EYES, -1);
+        dataTracker.startTracking(OUTFIT, 0);
+        dataTracker.startTracking(BUILD, 1);
+        dataTracker.startTracking(ACTION, 0);
     }
     @Override public void writeCustomDataToNbt(NbtCompound nbt) {
         super.writeCustomDataToNbt(nbt);
+        nbt.putInt("Eyes", eyeColor());
+        nbt.putInt("Outfit", outfit());
+        nbt.putInt("Build", build());
+        nbt.put("Bag", bag.toNbtList());
         nbt.putInt("Dress", dataTracker.get(DRESS));
         nbt.putInt("Fur", dataTracker.get(FUR));
     }
     @Override public void readCustomDataFromNbt(NbtCompound nbt) {
         super.readCustomDataFromNbt(nbt);
+        if (nbt.contains("Eyes")) dataTracker.set(EYES, nbt.getInt("Eyes"));
+        if (nbt.contains("Outfit")) dataTracker.set(OUTFIT, nbt.getInt("Outfit"));
+        if (nbt.contains("Build")) dataTracker.set(BUILD, nbt.getInt("Build"));
+        bag.readNbtList(nbt.getList("Bag", 10));
         if (nbt.contains("Dress")) dataTracker.set(DRESS, nbt.getInt("Dress"));
         if (nbt.contains("Fur")) dataTracker.set(FUR, nbt.getInt("Fur"));
     }
+    private static final TrackedData<Integer> EYES = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> OUTFIT = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> BUILD = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    private static final TrackedData<Integer> ACTION = DataTracker.registerData(WifeEntity.class, TrackedDataHandlerRegistry.INTEGER);
+    public final net.minecraft.inventory.SimpleInventory bag = new net.minecraft.inventory.SimpleInventory(9);
+    private int actionTicks;
+    public int eyeColor() { return dataTracker.get(EYES); }
+    public int outfit() { return dataTracker.get(OUTFIT); }
+    public int build() { return dataTracker.get(BUILD); }
+    public int action() { return dataTracker.get(ACTION); }
+
+    private void openMenu(PlayerEntity player) {
+        player.openHandledScreen(new net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory() {
+            @Override public void writeScreenOpeningData(net.minecraft.server.network.ServerPlayerEntity p, net.minecraft.network.PacketByteBuf buf) { buf.writeInt(getId()); }
+            @Override public Text getDisplayName() { return Text.literal("Your Wife"); }
+            @Override public net.minecraft.screen.ScreenHandler createMenu(int syncId, net.minecraft.entity.player.PlayerInventory inv, PlayerEntity p) {
+                return new WifeMenu(syncId, inv, getId());
+            }
+        });
+    }
+
+    private void cycle(TrackedData<Integer> data, int min, int max) {
+        int next = dataTracker.get(data) + 1;
+        dataTracker.set(data, next > max ? min : next);
+    }
+
+    public void command(PlayerEntity p, int id) {
+        switch (id) {
+            case 0, 8 -> {
+                boolean stay = id == 8 || !isSitting();
+                setSitting(stay);
+                setInSittingPose(stay);
+                navigation.stop();
+                if (id == 8) { hearts(8); p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 200)); }
+                say(p, id == 8 ? "Come rest against me, dear." : stay ? "I'll wait right here." : "Coming, love.");
+            }
+            case 1 -> cycle(OUTFIT, 0, 3);
+            case 2 -> cycle(FUR, -1, 15);
+            case 3 -> cycle(DRESS, -1, 15);
+            case 4 -> cycle(EYES, -1, 15);
+            case 5 -> cycle(BUILD, 0, 2);
+            case 6, 7 -> {
+                dataTracker.set(ACTION, id == 6 ? 1 : 2);
+                actionTicks = 50;
+                getLookControl().lookAt(p, 60, 60);
+                hearts(id == 6 ? 10 : 6);
+                p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100));
+                say(p, id == 6 ? "*kisses you softly*" : "*wraps you in a long, warm hug*");
+                ((net.minecraft.server.network.ServerPlayerEntity) p).closeHandledScreen();
+            }
+            default -> {}
+        }
+    }
+
+    @Override protected void dropInventory() {
+        super.dropInventory();
+        for (int i = 0; i < bag.size(); i++) dropStack(bag.removeStack(i));
+    }
+
     public int dressColor() { return dataTracker.get(DRESS); }
     public int furColor() { return dataTracker.get(FUR); }
 
@@ -124,12 +195,7 @@ public class WifeEntity extends TameableEntity {
         } else if (isOwner(player)) {
             if (receive(player, player.getStackInHand(hand))) return ActionResult.SUCCESS;
             if (player.isSneaking()) {
-                boolean stay = !isSitting();
-                setSitting(stay);
-                setInSittingPose(stay);
-                setTarget(null);
-                navigation.stop();
-                say(player, stay ? "I'll wait right here." : "Coming, love.");
+                openMenu(player);
             } else {
                 player.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 100, 0));
                 hearts(6);
@@ -142,6 +208,7 @@ public class WifeEntity extends TameableEntity {
     @Override
     public void tick() {
         super.tick();
+        if (!getWorld().isClient && actionTicks > 0 && --actionTicks == 0) dataTracker.set(ACTION, 0);
         if (getWorld().isClient) {
             if (getPose() == EntityPose.SLEEPING) bodyYaw = headYaw = getYaw();
         } else if (isAlive()) cuddleSleep();

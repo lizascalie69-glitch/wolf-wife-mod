@@ -25,6 +25,19 @@ public class WolfWifeClient implements ClientModInitializer {
         }
         @Override public void setAngles(WifeEntity e, float limb, float dist, float age, float yaw, float pitch) {
             super.setAngles(e, limb, dist, age, yaw, pitch);
+            ModelPart b = body;
+            boolean skirted = e.outfit() == 0 || e.outfit() == 3;
+            b.getChild("skirt").visible = skirted;
+            b.getChild("apron").visible = e.outfit() == 0;
+            b.getChild("gown").visible = e.outfit() == 3;
+            float k = 0.9f + 0.1f * e.build();
+            for (String n : new String[] {"hips", "seat", "chest"}) b.getChild(n).xScale = b.getChild(n).zScale = k;
+            if (e.action() == 1) head.pitch = hat.pitch = 0.45f;
+            if (e.action() == 2) {
+                leftArm.pitch = rightArm.pitch = -1.4f;
+                leftArm.yaw = 0.45f;
+                rightArm.yaw = -0.45f;
+            }
             tail.yaw = tip.yaw = (float) Math.sin(age * 0.15f) * 0.3f;
         }
     }
@@ -33,7 +46,6 @@ public class WolfWifeClient implements ClientModInitializer {
         ModelData data = BipedEntityModel.getModelData(Dilation.NONE, 0f);
         ModelPartData head = data.getRoot().getChild("head");
         ModelPartData body = data.getRoot().getChild("body");
-        head.addChild("muzzle", ModelPartBuilder.create().uv(64, 0).cuboid(-1.5f, -3f, -11f, 3, 2, 7), ModelTransform.NONE);
         body.addChild("braid", ModelPartBuilder.create().uv(64, 20).cuboid(1.5f, 0f, -5f, 2, 11, 2), ModelTransform.NONE);
         body.addChild("chest", ModelPartBuilder.create().uv(64, 34).cuboid(-3.5f, 2f, -4f, 7, 3, 2), ModelTransform.NONE);
         body.addChild("hips", ModelPartBuilder.create().uv(64, 42).cuboid(-5f, 9f, -3f, 10, 4, 6), ModelTransform.NONE);
@@ -63,16 +75,23 @@ public class WolfWifeClient implements ClientModInitializer {
         data.getRoot().getChild("left_leg").addChild("thigh", ModelPartBuilder.create().uv(32, 150).cuboid(-2.5f, 0f, -2.5f, 5, 6, 5), ModelTransform.NONE);
         data.getRoot().getChild("right_leg").addChild("thigh", ModelPartBuilder.create().uv(32, 150).cuboid(-2.5f, 0f, -2.5f, 5, 6, 5), ModelTransform.NONE);
         body.addChild("seat", ModelPartBuilder.create().uv(56, 150).cuboid(-4.5f, 9f, 1f, 9, 4, 3), ModelTransform.NONE);
+        head.addChild("muzzle", ModelPartBuilder.create().uv(0, 160).cuboid(-1.5f, -3f, -6.5f, 3f, 2.2f, 2.5f), ModelTransform.NONE);
+        head.addChild("muzzle2", ModelPartBuilder.create().uv(0, 160).cuboid(-1f, -2.8f, -9f, 2f, 1.8f, 2.5f), ModelTransform.NONE);
+        head.addChild("nose", ModelPartBuilder.create().uv(40, 160).cuboid(-0.6f, -2.8f, -10f, 1.2f, 1.1f, 1f), ModelTransform.NONE);
+        head.addChild("bridge", ModelPartBuilder.create().uv(0, 160).cuboid(-0.7f, 0f, -6f, 1.4f, 1f, 6f), ModelTransform.of(0, -4.4f, -3.8f, 0.24f, 0, 0));
+        body.addChild("gown", ModelPartBuilder.create().uv(0, 176).cuboid(-4.5f, 13f, -3f, 9f, 10f, 6f), ModelTransform.NONE);
         return TexturedModelData.of(data, 128, 192);
     }
 
     static FeatureRenderer<WifeEntity, BipedEntityModel<WifeEntity>> tint(
-            FeatureRendererContext<WifeEntity, BipedEntityModel<WifeEntity>> owner, String name, int fallback, boolean dress) {
-        Identifier tex = new Identifier("wolfwife", "textures/entity/" + name + ".png");
+            FeatureRendererContext<WifeEntity, BipedEntityModel<WifeEntity>> owner, String name, int fallback,
+            java.util.function.ToIntFunction<WifeEntity> color) {
         return new FeatureRenderer<>(owner) {
             @Override public void render(MatrixStack m, VertexConsumerProvider v, int light, WifeEntity e,
                     float a, float b, float c, float d, float f, float g) {
-                int id = dress ? e.dressColor() : e.furColor();
+                String suffix = name.equals("eyes") ? "" : e.outfit() == 1 ? "_leo" : e.outfit() == 2 ? "_swim" : "";
+                Identifier tex = new Identifier("wolfwife", "textures/entity/" + name + suffix + ".png");
+                int id = color.applyAsInt(e);
                 float[] rgb = id >= 0 ? DyeColor.byId(id).getColorComponents() : new float[] {
                     (fallback >> 16 & 255) / 255f, (fallback >> 8 & 255) / 255f, (fallback & 255) / 255f};
                 if (!e.isInvisible()) renderModel(getContextModel(), tex, m, v, light, e, rgb[0], rgb[1], rgb[2]);
@@ -82,14 +101,16 @@ public class WolfWifeClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        net.minecraft.client.gui.screen.ingame.HandledScreens.register(WolfWife.MENU, WifeScreen::new);
         EntityModelLayerRegistry.registerModelLayer(LAYER, WolfWifeClient::model);
         EntityRendererRegistry.register(WolfWife.WIFE, ctx ->
             new MobEntityRenderer<WifeEntity, BipedEntityModel<WifeEntity>>(ctx,
                     new WifeModel(ctx.getPart(LAYER)), 0.6f) {
                 {
                     addFeature(new HeldItemFeatureRenderer<>(this, ctx.getHeldItemRenderer()));
-                    addFeature(tint(this, "dress", 0x849E74, true));
-                    addFeature(tint(this, "fur", 0xC48A55, false));
+                    addFeature(tint(this, "dress", 0x849E74, WifeEntity::dressColor));
+                    addFeature(tint(this, "fur", 0xC48A55, WifeEntity::furColor));
+                    addFeature(tint(this, "eyes", 0xD69632, WifeEntity::eyeColor));
                 }
                 @Override public Identifier getTexture(WifeEntity e) {
                     return new Identifier("wolfwife", "textures/entity/wife.png");
