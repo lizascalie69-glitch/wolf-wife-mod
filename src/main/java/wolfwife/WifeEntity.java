@@ -17,11 +17,11 @@ import net.minecraft.world.*;
 public class WifeEntity extends TameableEntity {
     private int careCooldown, snackCooldown, talkCooldown;
     private static final String[] SWEET = {
-        "Stay close, sweetheart. I've got you.",
-        "You've been working so hard. I'm proud of you.",
-        "Have you had some water today?",
-        "Come here, you. Fluffy hug.",
-        "Don't worry about the monsters. That's my job."};
+        "Welcome home, dear. You must be tired.",
+        "Oh my... you're staying close today.",
+        "Please sit. I'll take care of the rest.",
+        "I saved you the warm bread.",
+        "Do be careful, won't you? For me."};
 
     public WifeEntity(EntityType<? extends TameableEntity> type, World world) { super(type, world); }
 

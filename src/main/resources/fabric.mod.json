@@ -1,3 +1,3 @@
-{"schemaVersion":1,"id":"wolfwife","version":"1.0.0","name":"Wolf Wife","environment":"*",
+{"schemaVersion":1,"id":"wolfwife","version":"1.1.0","name":"Wolf Wife","environment":"*",
 "entrypoints":{"main":["wolfwife.WolfWife"],"client":["wolfwife.WolfWifeClient"]},
 "depends":{"minecraft":"1.20.1","fabricloader":">=0.15","fabric-api":"*"}}
